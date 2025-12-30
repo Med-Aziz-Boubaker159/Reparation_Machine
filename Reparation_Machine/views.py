@@ -8,7 +8,7 @@ from copy import deepcopy
 from .models import MachineFamily, Ticket
 from django.utils import timezone
 from Reparation_Machine.models import CustomUser, Machine, StutType
-from .serializers import TicketSerializer, MachineSerializer, MachineFamilySerializer
+from .serializers import TicketSerializer, MachineSerializer, MachineFamilySerializer, UserSerializer
 
 
 # Create_User_API_View
@@ -32,6 +32,7 @@ class CreateTechnicianAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def post(self, request):
+        
         username = request.data.get('username')
         password = request.data.get('password')
         email = request.data.get('email')
@@ -69,7 +70,7 @@ class TakeTicketView(APIView):
             return Response({'message': 'Ticket not found'}, status=404)
         ticket.technicien = request.user
         ticket.status = StutType.IN_PROGRESS
-        if request.user.role != 'technician':
+        if request.user.role == 'user':
             return Response({'message': 'You are not a technician'}, status=404)
         ticket.save()
         serializer = TicketSerializer(ticket)
@@ -81,6 +82,8 @@ class AddMachineView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if request.user.role != 'admin':
+            return Response({'message': 'You are not a admin'}, status=404)
         mutable_data = deepcopy(request.data)
         mutable_data["start"] = timezone.now().date().strftime("%Y-%m-%d")
         serializer = MachineSerializer(data=mutable_data)
@@ -93,8 +96,10 @@ class AddMachineView(APIView):
 # Add_Machine_Family_View
 class AddMachineFamilyView(APIView):
     permission_classes = [IsAuthenticated]
-
+    
     def post(self, request):
+        if request.user.role != 'admin':
+            return Response({'message': 'You are not a admin'}, status=404)
         serializer = MachineFamilySerializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
@@ -107,8 +112,8 @@ class DeleteTicketView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if request.user.role != 'technician':
-            return Response({'message': 'You are not a technician'}, status=404)
+        if request.user.role == 'user':
+            return Response({'message': 'error'}, status=404)
         try:
             ticket = Ticket.objects.get(id=request.data.get('id'))
         except Ticket.DoesNotExist:
@@ -119,15 +124,37 @@ class DeleteTicketView(APIView):
 
 # TicketListAPIView
 class TicketListAPIView(APIView):
+
     def get(self, request):
+        
         tickets = Ticket.objects.all()
         serializer = TicketSerializer(tickets, many=True)
         return Response(serializer.data)
 
 
+# UserListAPIView
+class UserListAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        users = CustomUser.objects.filter(role='user')
+        serializer = UserSerializer(users, many=True)
+        return Response(serializer.data)
+
+# TecnicianListAPIView
+class TecnicianListAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        users = CustomUser.objects.filter(role='technician')
+        serializer = UserSerializer(users, many=True)
+        return Response(serializer.data)
+
 # MachineListAPIView
 class MachineListAPIView(APIView):
     def get(self, request):
+        if request.user.role != 'admin':
+            return Response({'message': 'You are not a admin'}, status=404)
         machines = Machine.objects.all()
         serializer = MachineSerializer(machines, many=True)
         return Response(serializer.data)
@@ -135,6 +162,8 @@ class MachineListAPIView(APIView):
 
 # MachineFamilyListAPIView
 class MachineFamilyListAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
     def get(self, request):
         machinefamily = MachineFamily.objects.all()
         serializer = MachineFamilySerializer(machinefamily, many=True)
@@ -181,15 +210,42 @@ class FilterTicketsByStatusView(APIView):
 
 
 # TechnicianTicketsView
-class TechnicianTicketsView(APIView):
-    def get(self, request):
-        tickets = Ticket.objects.filter(technicien=request.user.id)
+class UserTicketsView(APIView):
+ permission_classes = [IsAuthenticated]
+
+ def get(self, request):
+        tickets = Ticket.objects.filter(utilisateur=request.user.id)
         serializer = TicketSerializer(tickets, many=True)
         return Response({'tickets': serializer.data})
-
 
 # RoleView
 class RoleView(APIView):
     def get(self, request):
         user = CustomUser.objects.get(id=request.user.id)
         return Response({'tickets': user.role}) 
+
+#DeleteUserAPIVie
+
+class DeleteUserAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def post(self, request):
+        try:
+            user = CustomUser.objects.get(id=request.data.get('id'), role='user')
+            user.delete()
+            return Response({'message': 'User deleted successfully'})
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'User not found'}, status=404)
+        
+#DeleteTechnicianAPIVie
+
+class DeleteTechnicianAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def post(self, request):
+        try:
+            user = CustomUser.objects.get(id=request.data.get('id'), role='technician')
+            user.delete()
+            return Response({'message': 'Technician deleted successfully'})
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'Technician not found'}, status=404)        

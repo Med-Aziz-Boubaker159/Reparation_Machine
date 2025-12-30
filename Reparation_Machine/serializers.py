@@ -1,6 +1,11 @@
 from rest_framework import serializers
 from .models import Ticket ,CustomUser ,Machine ,MachineFamily
 
+class UserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomUser
+        fields = ['id','username','password','email']
+
 class TicketSerializer(serializers.ModelSerializer):
     issueDate = serializers.DateField(format="%Y-%m-%d")
     closeDate = serializers.DateField(format="%Y-%m-%d",required=False, allow_null=True)
